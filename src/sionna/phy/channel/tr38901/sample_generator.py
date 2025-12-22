@@ -424,3 +424,37 @@ class PerSampleChannelGenerator:
             tx_orientations=self.channel_model._scenario.ut_orientations if self.channel_model._scenario.direction == 'uplink' else self.channel_model._scenario.bs_orientations,
             rx_orientations=self.channel_model._scenario.bs_orientations if self.channel_model._scenario.direction == 'uplink' else self.channel_model._scenario.ut_orientations,
         )
+
+    def set_gain(self, gain: np.ndarray):
+        """
+        Override the cached gain (path loss + shadow fading).
+
+        Use this to preserve shadow fading across channel regenerations.
+        When a UE's coherence block expires, the fast fading (rays, phases)
+        should regenerate, but large-scale fading (path loss + shadow fading)
+        should remain fixed within an episode.
+
+        Args:
+            gain: Gain tensor, shape [batch, num_bs, num_ue] for uplink.
+                  This is the combined path loss and shadow fading gain:
+                  gain = 10^(-pl_dB/20) * sqrt(sf)
+
+        Physical justification (3GPP TR 38.901):
+        - Shadow fading correlation distance: 20-50m
+        - Episode duration ~100ms, UE moves ~3m at 30 m/s
+        - Therefore shadow fading should be fixed within episode
+        """
+        if not self._is_initialized:
+            raise RuntimeError("Generator not initialized")
+        self._gain = tf.constant(gain)
+
+    def get_gain(self) -> np.ndarray:
+        """
+        Get the current gain (path loss + shadow fading).
+
+        Returns:
+            gain: Numpy array, shape [batch, num_bs, num_ue] for uplink.
+        """
+        if not self._is_initialized:
+            raise RuntimeError("Generator not initialized")
+        return self._gain.numpy()
